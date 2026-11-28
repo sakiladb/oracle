@@ -24,7 +24,8 @@ on:
       - 'LICENSE'
       - 'Makefile'
       - 'docker-run.sh'
-  # Manual build (smoke test only, never publishes).
+  # Manual build (smoke test only, never publishes, even when run against a
+  # tag ref: see IS_RELEASE).
   workflow_dispatch:
     inputs:
       oracle_version:
@@ -42,11 +43,16 @@ env:
   REGISTRY_DOCKERHUB: docker.io
   REGISTRY_GHCR: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  # The Oracle major that also gets `:latest`, whatever order tags are pushed in.
+  # The newest Oracle major: the one whose release also gets `:latest`. Bump it
+  # when releasing a new newest major, and get the bump onto the default branch
+  # before pushing that tag: a release reads this value from the default branch
+  # at run time, not from the tagged commit (see resolve-version.sh). Keep the
+  # line in this exact form, the script parses it.
   LATEST_VERSION: "23"
   # Single source of truth for "this run will publish": a tag push, and
-  # nothing else (a workflow_dispatch started on a tag ref must not publish).
-  # Steps that push, log in, or upload artifacts gate on this.
+  # nothing else (a workflow_dispatch started on a tag ref must not publish,
+  # or its oracle_version input could publish a different Oracle under the
+  # tag's name). Steps that push, log in, or upload artifacts gate on this.
   IS_RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
 # Third-party actions are SHA-pinned (with version comment) to defend
@@ -54,10 +60,13 @@ env:
 # actions/* are pinned by major - they're considered trusted.
 jobs:
   # Work out which Oracle versions and platforms this run builds (see
-  # .github/scripts/resolve-version.sh): a tag push builds the tag's version;
-  # a manual run with an input builds that version; everything else (PRs,
-  # branch pushes) builds every version, because 21c rejects SQL that 23ai
-  # accepts. Also runs the fast, Docker-free tests first.
+  # .github/scripts/resolve-version.sh): a tag push builds the tag's version
+  # (ignoring any input); a manual run with an input builds that version;
+  # everything else (PRs, branch pushes) builds every version, because 21c
+  # rejects SQL that 23ai accepts. On a tag push the script also decides
+  # is_latest, from LATEST_VERSION as currently set on the default branch
+  # (hence DEFAULT_BRANCH and GH_TOKEN), and fails the release if it can't
+  # read it. Also runs the fast, Docker-free tests first.
   setup:
     runs-on: ubuntu-latest
     permissions:
@@ -85,6 +94,8 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.oracle_version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           bash .github/scripts/resolve-version.sh | tee -a "$GITHUB_OUTPUT"
@@ -269,10 +280,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Each tag push produces `:<MAJOR>` (e.g. :21, :23). Successive v23.x.y
-      # releases overwrite :23 in place. `:latest` goes only to
-      # LATEST_VERSION (decided by resolve-version.sh), whatever order tags
-      # are pushed in: metadata-action's default flavor.latest=auto would add
-      # :latest to every semver tag, so a v21.0.0 release would steal it.
+      # releases overwrite :23 in place. `:latest` goes only to the default
+      # branch's LATEST_VERSION (is_latest, decided by resolve-version.sh),
+      # whatever order tags are pushed in: metadata-action's default
+      # flavor.latest=auto would add :latest to every semver tag, so a
+      # v21.0.0 release would steal it.
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
