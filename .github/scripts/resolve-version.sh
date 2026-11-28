@@ -3,16 +3,26 @@
 # GITHUB_OUTPUT lines (version=, is_latest=, matrix=) on stdout.
 #
 # Env: EVENT_NAME, REF_TYPE, REF_NAME (github.event_name / ref_type / ref_name),
-# INPUT_VERSION (workflow_dispatch input, may be empty), LATEST_VERSION.
+# INPUT_VERSION (workflow_dispatch input, may be empty). A tag push also needs
+# GITHUB_REPOSITORY, DEFAULT_BRANCH and GH_TOKEN (for `gh api`).
 #
+#   tag push          -> the tag's major (v21.0.0 -> 21); the only case that
+#                        publishes. INPUT_VERSION is ignored.
 #   INPUT_VERSION set -> that version only
-#   tag push          -> the tag's major (v21.0.0 -> 21); the only case that publishes
 #   anything else     -> every known version (PRs, branch pushes, and a manual run
 #                        with a blank input, even one started on a tag ref)
 #
 # version= is empty when every version is built. This is the one place the
 # version -> platforms table lives; the Dockerfile has a matching base-NN stage
-# per version. Tested by resolve-version_test.sh.
+# per version.
+#
+# is_latest= is true only for a tag push whose major equals LATEST_VERSION as
+# currently set in the workflow file on the default branch, fetched with
+# `gh api`. The tagged commit's own LATEST_VERSION isn't trusted: an older
+# commit still names its own version as newest, so re-running or re-tagging it
+# would move :latest backwards. Fails if the value can't be read.
+#
+# Tested by resolve-version_test.sh.
 set -euo pipefail
 
 known_versions=(21 23)
@@ -39,12 +49,27 @@ is_known() {
   return 1
 }
 
+# The workflow file that defines LATEST_VERSION.
+workflow_path=".github/workflows/docker-publish.yml"
+
+# LATEST_VERSION as currently set on the default branch.
+default_branch_latest() {
+  gh api "repos/${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}/contents/${workflow_path}?ref=${DEFAULT_BRANCH:?DEFAULT_BRANCH is required}" \
+    -H "Accept: application/vnd.github.raw" |
+    sed -n 's/^  LATEST_VERSION: *"\([0-9][0-9]*\)".*$/\1/p'
+}
+
+is_release=false
+if [ "${EVENT_NAME:?EVENT_NAME is required}" = "push" ] && [ "${REF_TYPE:-}" = "tag" ]; then
+  is_release=true
+fi
+
 version=""
-if [ -n "${INPUT_VERSION:-}" ]; then
-  version="$INPUT_VERSION"
-elif [ "${EVENT_NAME:?EVENT_NAME is required}" = "push" ] && [ "${REF_TYPE:-}" = "tag" ]; then
+if [ "$is_release" = "true" ]; then
   version="${REF_NAME#v}"   # v21.0.0 -> 21.0.0
   version="${version%%.*}"  # 21.0.0  -> 21
+elif [ -n "${INPUT_VERSION:-}" ]; then
+  version="$INPUT_VERSION"
 fi
 
 if [ -n "$version" ]; then
@@ -64,8 +89,16 @@ else
 fi
 
 is_latest=false
-if [ -n "$version" ] && [ "$version" = "${LATEST_VERSION:?LATEST_VERSION is required}" ]; then
-  is_latest=true
+if [ "$is_release" = "true" ]; then
+  current_latest="$(default_branch_latest)" || current_latest=""
+  if [ -z "$current_latest" ]; then
+    echo "::error::could not read LATEST_VERSION from ${workflow_path} on ${DEFAULT_BRANCH:-the default branch}" >&2
+    exit 1
+  fi
+  echo "Newest Oracle version per ${DEFAULT_BRANCH}: ${current_latest}" >&2
+  if [ "$version" = "$current_latest" ]; then
+    is_latest=true
+  fi
 fi
 
 matrix="$(for v in "${build[@]}"; do entries_for "$v"; done | jq -sc '{include: .}')"

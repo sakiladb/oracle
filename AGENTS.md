@@ -162,21 +162,45 @@ smoke-tests each image, pushes **by digest** to **Docker Hub + GHCR**, merges a 
 *(Oracle-specific.)* A `setup` job runs the unit tests (`make unit-test`) and
 `.github/scripts/resolve-version.sh`, which turns the ref into the build matrix:
 
-- **Tag push** → the tag's major only. **The only event that publishes** (a manual run on a tag
-  ref doesn't).
+- **Tag push** → the tag's major only, ignoring any `oracle_version` input. **The only event that
+  publishes.**
 - **Manual run** (`workflow_dispatch`, input `oracle_version`) → that version, or every version if
-  blank. Never publishes.
+  blank. Never publishes, whatever ref it is run against.
 - **PRs and branch pushes** → **every version**. This deliberately departs from the family, which
   builds only the newest on PRs: 21c rejects SQL that 23ai accepts, so a 23-only check would let a
   21-breaking change through.
 
-`:latest` goes only to `LATEST_VERSION` (`23`, set in the workflow), whatever order tags are pushed in:
-`v21.0.x` publishes `:21` and leaves `:latest` alone.
+There is **one release predicate, `IS_RELEASE`**: true only for a *push* of a `v*.*.*` tag
+(`github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`). Every publishing step
+(registry logins, push by digest, and the whole `merge` job: manifest list, `:latest`, cosign,
+attestations, README sync) is gated on it. A manual run started on a tag ref is build-only too;
+it would otherwise let an `oracle_version` input publish a different Oracle under the tag's name.
+
+### The `latest` tag
+
+`:latest` goes only to the newest version: a release gets it **only when its major equals
+`LATEST_VERSION` (`23`) as currently set in the workflow on the default branch**. On a tag push,
+`resolve-version.sh` fetches that value from `master` at run time
+(`gh api …/contents/.github/workflows/docker-publish.yml?ref=<default branch>`), sets the
+`is_latest` output that the metadata step's `latest` tag keys on, and fails the release if the value
+can't be read. So `v21.0.x` publishes `:21` and leaves `:latest` alone, and of the versions built
+here only one can ever get it.
+
+It deliberately does not trust the tagged commit's own copy of `LATEST_VERSION`: an older commit
+still names its own version as newest. So for any release whose tagged commit includes this workflow,
+**tag-push order and re-runs don't matter**, and republishing an older version can't take `:latest`.
+Two things follow:
+
+- **Bump `LATEST_VERSION` on `master` before pushing the new version's tag**, or that release won't
+  get `:latest`. (Nothing else reads `LATEST_VERSION`: branch pushes and PRs build every version.)
+- **Release tags must point at a commit that includes this workflow**, normally `master` HEAD. A tag
+  on an older commit runs that commit's workflow, which isn't protected. To republish an old version
+  (say `:21`), tag from `master`: the same `Dockerfile` builds every version.
 
 ## Conventions
 
 - **Credentials:** PDB / user / password = `SAKILA` / `sakila` / `p_ssW0rd`.
-- **Tags:** Docker tag is the Oracle major (`23`, `21`); `latest` on the newest (`LATEST_VERSION`). Git tags are
+- **Tags:** Docker tag is the Oracle major (`23`, `21`); `latest` on the newest (`LATEST_VERSION` on `master`). Git tags are
   `v{MAJOR}.{MINOR}.{PATCH}` — the major tracks the Oracle version, minor/patch track sakiladb's own
   revisions (in practice only the patch moves: `v23.0.0` → `v23.0.1`).
 - **No AI attribution** in commits, tags, PRs, or any other content.
