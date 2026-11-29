@@ -176,6 +176,11 @@ There is **one release predicate, `IS_RELEASE`**: true only for a *push* of a `v
 attestations, README sync) is gated on it. A manual run started on a tag ref is build-only too;
 it would otherwise let an `oracle_version` input publish a different Oracle under the tag's name.
 
+The README is the one thing published outside a release:
+`.github/workflows/dockerhub-description.yml` syncs `README.md` to the Docker Hub description
+whenever it changes on `master` (or on a manual run from `master`), so a README fix doesn't wait for
+the next release. It publishes only the description, never an image.
+
 ### The `latest` tag
 
 `:latest` goes only to the newest version: a release gets it **only when its major equals
