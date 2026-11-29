@@ -18,7 +18,7 @@ docker run -p 1521:1521 -d sakiladb/oracle:latest
 ```
 
 The 23 image is built on [`gvenzl/oracle-free`](https://hub.docker.com/r/gvenzl/oracle-free) (pinned
-to `23.26.2-slim-faststart`), and the 21 image on
+to `23.26.4-slim-faststart`), and the 21 image on
 [`gvenzl/oracle-xe`](https://hub.docker.com/r/gvenzl/oracle-xe) (pinned to `21.3.0-slim-faststart`).
 Both have the Oracle data directory pre-baked, so the database is ready to query within seconds of
 container start, with no initialization step.
@@ -150,8 +150,8 @@ Each Oracle major version is published as its own image tag. `latest` tracks the
 
 | Oracle | sakiladb Release | Architecture     | Docker Hub                                                                                              | GitHub Container Registry                                                                                                              |
 |--------|------------------|------------------|--------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| 23     | `v23.0.7`        | `amd64`, `arm64` | [`sakiladb/oracle:23`](https://hub.docker.com/r/sakiladb/oracle), [`:latest`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:23`](https://github.com/sakiladb/oracle/pkgs/container/oracle), [`:latest`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
-| 21     | `v21.0.0`        | `amd64`          | [`sakiladb/oracle:21`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:21`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
+| 23     | `v23.0.9`        | `amd64`, `arm64` | [`sakiladb/oracle:23`](https://hub.docker.com/r/sakiladb/oracle), [`:latest`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:23`](https://github.com/sakiladb/oracle/pkgs/container/oracle), [`:latest`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
+| 21     | `v21.0.1`        | `amd64`          | [`sakiladb/oracle:21`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:21`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
 
 The image tag tracks the **Oracle major version** (matching `sakiladb/postgres:15`, `sakiladb/mysql:8`,
 …). **sakiladb Release** is the git tag the current image was built from (see
@@ -199,6 +199,17 @@ A successful verification confirms the image was built from this repository's wo
 and has not been tampered with in transit.
 
 ## Changelog
+
+### 2026-11-29
+
+- **Updated Oracle 23ai to release update 26.4** (`v23.0.9`): the 23 image's base moves from
+  `gvenzl/oracle-free:23.26.2-slim-faststart` to `23.26.4-slim-faststart`, so its version banner now
+  reads `23.26.4.0.0`. The Sakila dataset and schema are unchanged.
+- **Rebuilt the 21 image** (`v21.0.1`) with the current release workflow. Its base
+  (`gvenzl/oracle-xe:21.3.0-slim-faststart`), dataset and schema are unchanged.
+- **Release process** (both images): only a pushed release tag publishes (a manual workflow run
+  builds and tests, but never pushes), `:latest` goes to the newest version as named on `master`, and
+  this README is synced to Docker Hub whenever it changes on `master`.
 
 ### 2026-11-17
 
