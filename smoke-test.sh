@@ -5,7 +5,8 @@
 #   ./smoke-test.sh IMAGE                  check IMAGE (exit 0 pass, 1 fail)
 #   ./smoke-test.sh --update-hashes IMAGE  rewrite testdata/view-hashes.txt
 #
-# Checks: 16 tables + 7 views, key row counts, the staff.picture BLOB, and that
+# Checks: 16 tables + 7 views, key row counts, the staff.picture BLOB, the
+# raised PROCESSES limit (see init-as-sakila.sh), and that
 # each view's full output hashes to the committed testdata/view-hashes.txt
 # (shared by every Oracle version, so 21c and 23ai must return identical view
 # output). SMOKE_TIMEOUT (default 300) bounds the wait for `healthy`.
@@ -113,6 +114,9 @@ if [ -n "${SMOKE_EXPECT_MAJOR:-}" ]; then
   check oracle_major "$SMOKE_EXPECT_MAJOR" \
     "SELECT REGEXP_SUBSTR(version, '^[0-9]+') FROM product_component_version WHERE ROWNUM = 1;"
 fi
+# init-as-sakila.sh raises PROCESSES at build time (SCOPE=SPFILE). This catches
+# a build where the spfile change didn't make it into the final stage.
+check processes           600   "SELECT value FROM v\$parameter WHERE name = 'processes';"
 check tables              16    "SELECT COUNT(*) FROM user_tables;"
 check views               7     "SELECT COUNT(*) FROM user_views;"
 check actor               200   "SELECT COUNT(*) FROM actor;"
