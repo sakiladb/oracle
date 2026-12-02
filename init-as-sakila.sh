@@ -57,11 +57,12 @@ END;
 EXIT
 EOF
 
-# Raise PROCESSES from the base image's 200. Background processes take ~85 of
-# those, and the listener blocks new connections once the connections it has
-# handed off since the last service update reach the limit, even if most have
-# already closed. A burst of short-lived client connections (e.g. a parallel
-# test suite) then fails with ORA-12516 while the database is mostly idle.
+# Raise PROCESSES from the base image's default (200 on 23ai Free, 320 on 21c
+# XE). Background processes take ~85 of those, and the listener blocks new
+# connections once the connections it has handed off since the last service
+# update reach the limit, even if most have already closed. A burst of
+# short-lived client connections (e.g. a parallel test suite) then fails with
+# ORA-12516 while the database is mostly idle.
 # SCOPE=SPFILE takes effect at next startup; the spfile lives under
 # oradata/dbconfig, which the final stage copies. SESSIONS derives from it.
 sqlplus -L -S / as sysdba <<'EOF'

@@ -59,10 +59,17 @@ sakila_sql() {
   docker exec -i "$name" sqlplus -L -S "sakila/p_ssW0rd@//localhost:1521/SAKILA"
 }
 
-# Print the single value a query returns, whitespace stripped.
+# Run SQL*Plus inside the container as SYSDBA, for instance-level settings
+# that the sakila user can't read on every version (21c denies it v$parameter).
+sys_sql() {
+  docker exec -i "$name" sqlplus -L -S / as sysdba
+}
+
+# Print the single value a query returns, whitespace stripped. The optional
+# second argument picks the session runner (default sakila_sql).
 scalar() {
   printf 'WHENEVER SQLERROR EXIT FAILURE\nSET PAGESIZE 0 FEEDBACK OFF HEADING OFF\n%s\nEXIT\n' "$1" \
-    | sakila_sql | tr -d '[:space:]'
+    | "${2:-sakila_sql}" | tr -d '[:space:]'
 }
 
 # Hash a view's full output. The SQL*Plus settings and the C-locale sort are
@@ -79,7 +86,7 @@ view_hash() {
 failures=0
 check() {
   local label="$1" want="$2" got
-  got="$(scalar "$3")" || die "query failed for ${label}: ${got}"
+  got="$(scalar "$3" "${4:-sakila_sql}")" || die "query failed for ${label}: ${got}"
   if [ "$got" = "$want" ]; then
     echo "ok    ${label} = ${got}"
   else
@@ -116,7 +123,7 @@ if [ -n "${SMOKE_EXPECT_MAJOR:-}" ]; then
 fi
 # init-as-sakila.sh raises PROCESSES at build time (SCOPE=SPFILE). This catches
 # a build where the spfile change didn't make it into the final stage.
-check processes           600   "SELECT value FROM v\$parameter WHERE name = 'processes';"
+check processes           600   "SELECT value FROM v\$parameter WHERE name = 'processes';" sys_sql
 check tables              16    "SELECT COUNT(*) FROM user_tables;"
 check views               7     "SELECT COUNT(*) FROM user_views;"
 check actor               200   "SELECT COUNT(*) FROM actor;"
