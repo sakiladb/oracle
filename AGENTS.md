@@ -66,8 +66,8 @@ port; `sq`-invisible). `address.location` (spatial) is also omitted.
    gvenzl's entrypoint clone a `SAKILA` PDB + create the app user; `init-as-sakila.sh` then loads the
    schema/data/finalize **as the `sakila` app user** into `SAKILA`, drops the base's unused default
    PDB (`FREEPDB1` on 23ai Free, `XEPDB1` on 21c XE — detected, not hard-coded: every PDB other than
-   `SAKILA` and `PDB$SEED`), and shuts down cleanly so the data files are quiesced before the layer
-   is committed.
+   `SAKILA` and `PDB$SEED`), raises `PROCESSES` from the base's default to 600 (`SCOPE=SPFILE`; see
+   below), and shuts down cleanly so the data files are quiesced before the layer is committed.
 2. **final stage** — copies the pre-loaded `/opt/oracle/oradata`; gvenzl's entrypoint detects the
    initialized DB and starts straight into it.
 
@@ -124,6 +124,17 @@ still fail on 19c.) Oracle's patching for 21c ended in April 2025.
 > SYSDBA against the CDB, but the Sakila objects must be owned by the `sakila` app user inside the
 > `SAKILA` PDB, so the shim opens its own `sqlplus` session as the app user.
 
+### `PROCESSES`
+
+The base images ship `PROCESSES=200` (23ai Free) or `320` (21c XE), and Oracle's background
+processes take ~85 of those. The listener blocks new connections once the connections it has handed
+off since the database's last service update (every few seconds) reach the limit, even if most of
+them have already closed. A burst of short-lived connections, such as `sq`'s parallel test suite,
+then fails with `ORA-12516` while the database is mostly idle (#20). `init-as-sakila.sh` sets
+`PROCESSES=600` (`SESSIONS` derives from it). The spfile lives under `oradata/dbconfig/`, which the
+final stage copies, so the change carries into the image; `smoke-test.sh` checks it (as SYSDBA: 21c
+denies the `sakila` user `v$parameter`).
+
 ### Readiness (HEALTHCHECK)
 
 The final stage declares an explicit `HEALTHCHECK` that runs the gvenzl base's `healthcheck.sh`
@@ -144,7 +155,8 @@ CI runs every image it builds through `./smoke-test.sh IMAGE` **before anything 
 and checks, as `sakila` over the listener: 16 tables + 7 views, the key row counts, the
 `staff.picture` BLOB, and that each view's full output hashes to the committed
 **`testdata/view-hashes.txt`**. That fixture is shared by both versions, so 21c and 23ai must return
-byte-identical view output.
+byte-identical view output. It also checks `PROCESSES=600`, as SYSDBA inside the container (see
+[`PROCESSES`](#processes)).
 
 **A schema change that alters view output must update `testdata/view-hashes.txt` in the same commit**
 (`make update-view-hashes IMAGE=…`), in lockstep with `sq`'s expectations. The hash depends on the
