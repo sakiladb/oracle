@@ -150,8 +150,8 @@ Each Oracle major version is published as its own image tag. `latest` tracks the
 
 | Oracle | sakiladb Release | Architecture     | Docker Hub                                                                                              | GitHub Container Registry                                                                                                              |
 |--------|------------------|------------------|--------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| 23     | `v23.0.9`        | `amd64`, `arm64` | [`sakiladb/oracle:23`](https://hub.docker.com/r/sakiladb/oracle), [`:latest`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:23`](https://github.com/sakiladb/oracle/pkgs/container/oracle), [`:latest`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
-| 21     | `v21.0.1`        | `amd64`          | [`sakiladb/oracle:21`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:21`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
+| 23     | `v23.0.10`        | `amd64`, `arm64` | [`sakiladb/oracle:23`](https://hub.docker.com/r/sakiladb/oracle), [`:latest`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:23`](https://github.com/sakiladb/oracle/pkgs/container/oracle), [`:latest`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
+| 21     | `v21.0.2`        | `amd64`          | [`sakiladb/oracle:21`](https://hub.docker.com/r/sakiladb/oracle) | [`ghcr.io/sakiladb/oracle:21`](https://github.com/sakiladb/oracle/pkgs/container/oracle) |
 
 The image tag tracks the **Oracle major version** (matching `sakiladb/postgres:15`, `sakiladb/mysql:8`,
 …). **sakiladb Release** is the git tag the current image was built from (see
@@ -199,6 +199,15 @@ A successful verification confirms the image was built from this repository's wo
 and has not been tampered with in transit.
 
 ## Changelog
+
+### 2026-12-02
+
+- **Raised `PROCESSES` to 600** (`v23.0.10`, `v21.0.2`), from the base images' 200 (23ai Free) and
+  320 (21c XE). A burst of short-lived connections, such as a parallel test suite, could make the
+  listener refuse new ones with `ORA-12516` while the database was mostly idle
+  ([#20](https://github.com/sakiladb/oracle/issues/20)). `SESSIONS` derives from it (922 on 23).
+  The containers use somewhat more memory at start (about 2.3 GiB for 23, up from about 1.8 GiB).
+  The Sakila dataset and schema are unchanged.
 
 ### 2026-11-29
 
