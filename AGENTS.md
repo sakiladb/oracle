@@ -193,6 +193,13 @@ The README is the one thing published outside a release:
 whenever it changes on `master` (or on a manual run from `master`), so a README fix doesn't wait for
 the next release. It publishes only the description, never an image.
 
+A release also **creates the GitHub Release** for its tag: a separate `release` job (the only job
+with `contents: write`) runs after the `merge` job succeeds. The body names the published image
+tags, the digests and the Oracle version, followed by GitHub's generated notes. It gets the "Latest"
+badge only when the image got the `latest` tag (`is_latest`), and passes `--latest=false` otherwise.
+A re-run updates the existing Release instead of failing. If the job fails the run goes red, but the
+image is already published: re-run the failed job.
+
 ### The `latest` tag
 
 `:latest` goes only to the newest version: a release gets it **only when its major equals
