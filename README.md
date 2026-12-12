@@ -182,6 +182,8 @@ Maintainers: releases are tag-driven. Pushing a semver tag `vN.x.y` builds and p
 major version (`v21.0.0` publishes `:21`). To build the image locally, run `make build` (23), or
 `make build ORACLE_MAJOR=21` (21, on an `amd64` host only); `make test` smoke-tests the result and
 `make help` lists all targets. See [AGENTS.md](./AGENTS.md) for the full, repeatable procedure.
+Each release also creates its [GitHub Release](https://github.com/sakiladb/oracle/releases)
+automatically.
 
 ## Verifying a pulled image
 

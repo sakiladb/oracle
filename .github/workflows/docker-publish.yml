@@ -245,6 +245,11 @@ jobs:
       id-token: write
       # Lets the attest-build-provenance / attest steps write attestations.
       attestations: write
+    # Handed to the `release` job, which creates the GitHub Release.
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+      digest_dockerhub: ${{ steps.digests.outputs.dockerhub }}
+      digest_ghcr: ${{ steps.digests.outputs.ghcr }}
 
     steps:
       # README.md is needed for the Docker Hub description sync at the end of
@@ -448,3 +453,86 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
           repository: ${{ github.repository }}
+
+  # Create (or, on a re-run, update) the GitHub Release for the tag just
+  # published. A separate job so that only it holds `contents: write`, and so
+  # that a failure here turns the run red without stopping or undoing the image
+  # publish (the merge job has already finished). It needs `merge`, which runs
+  # only on a release, so it runs only on a release and only after the manifest
+  # list was pushed, signed and attested.
+  #
+  # The "Latest" badge follows the image's `latest` tag: is_latest from
+  # resolve-version.sh (the setup job). Every other release passes
+  # --latest=false, so a 21 release can't take "Latest" from 23.
+  release:
+    needs: [setup, merge]
+    if: ${{ needs.merge.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Only for the Oracle base image named in the Release body.
+      - name: Checkout Dockerfile
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: Dockerfile
+          sparse-checkout-cone-mode: false
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          IS_LATEST: ${{ needs.setup.outputs.is_latest }}
+          DB_VERSION: ${{ needs.setup.outputs.version }}
+          TAGS: ${{ needs.merge.outputs.tags }}
+          DH_DIGEST: ${{ needs.merge.outputs.digest_dockerhub }}
+          GHCR_DIGEST: ${{ needs.merge.outputs.digest_ghcr }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DH_DIGEST" ] || [ -z "$GHCR_DIGEST" ] || [ -z "$TAGS" ] || [ -z "$DB_VERSION" ]; then
+            echo "::error::missing job output (digests='$DH_DIGEST' '$GHCR_DIGEST', version='$DB_VERSION', tags='$TAGS')"
+            exit 1
+          fi
+          if [ "$IS_LATEST" = "true" ]; then latest=true; else latest=false; fi
+          # e.g. "FROM gvenzl/oracle-free:23.26.4-slim-faststart AS base-23"
+          base="$(sed -n "s/^FROM  *\([^ ]*\)  *AS base-${DB_VERSION} *\$/\1/p" Dockerfile | head -n1)"
+
+          title="${TAG} (Oracle ${DB_VERSION})"
+          {
+            if [ -n "$base" ]; then
+              echo "Sakila sample database on [Oracle Database](https://www.oracle.com/database/) ${DB_VERSION} (base image \`${base}\`)."
+            else
+              echo "Sakila sample database on [Oracle Database](https://www.oracle.com/database/) ${DB_VERSION}."
+            fi
+            echo
+            echo "Published image tags:"
+            echo
+            # shellcheck disable=SC2016  # literal backticks: Markdown code
+            echo "$TAGS" | sed '/^$/d; s/.*/- `&`/'
+            echo
+            if [ "$DH_DIGEST" = "$GHCR_DIGEST" ]; then
+              echo "Image digest: \`${DH_DIGEST}\`"
+            else
+              echo "Image digests: \`${DH_DIGEST}\` (Docker Hub), \`${GHCR_DIGEST}\` (GHCR)"
+            fi
+            echo
+            echo "The image is signed with cosign and carries SLSA build provenance and an SPDX SBOM attestation."
+          } > notes.md
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Re-run: the rebuild may have new digests, so refresh the body.
+            # gh release edit has no --generate-notes; call the same API.
+            echo "Release $TAG exists; updating it."
+            {
+              echo
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+                -f tag_name="$TAG" --jq .body
+            } >> notes.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$title" --notes-file notes.md --latest="$latest"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$title" --notes-file notes.md --generate-notes --latest="$latest"
+          fi
+          echo "GitHub Release ${TAG}: latest=${latest}"
